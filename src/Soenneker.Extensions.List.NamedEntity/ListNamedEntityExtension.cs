@@ -62,6 +62,9 @@ public static class ListNamedEntityExtension
         int count = values.Count;
 
         // Ordinal comparison is correct + fastest for identifiers
+        if (count <= 1)
+            return values.ToIdNamePairs();
+
         var seenIds = new HashSet<string>(capacity: count, comparer: StringComparer.Ordinal);
         var result = new List<Dtos.IdNamePair.IdNamePair>(count);
 
