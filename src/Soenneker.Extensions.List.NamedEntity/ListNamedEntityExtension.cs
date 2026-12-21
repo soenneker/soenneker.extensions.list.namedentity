@@ -65,7 +65,8 @@ public static class ListNamedEntityExtension
         if (count <= 1)
             return values.ToIdNamePairs();
 
-        var seenIds = new HashSet<string>(capacity: count, comparer: StringComparer.Ordinal);
+        // For small inputs the output already holds all previously seen IDs.
+        var seenIds = count <= 8 ? null : new HashSet<string>(count, StringComparer.Ordinal);
         var result = new List<Dtos.IdNamePair.IdNamePair>(count);
 
         for (int i = 0; i < count; i++)
@@ -73,7 +74,7 @@ public static class ListNamedEntityExtension
             var e = values[i];
             string id = e.Id;
 
-            if (seenIds.Add(id))
+            if (seenIds?.Add(id) ?? !ContainsId(result, id))
             {
                 result.Add(new Dtos.IdNamePair.IdNamePair
                 {
@@ -84,5 +85,16 @@ public static class ListNamedEntityExtension
         }
 
         return result;
+    }
+
+    private static bool ContainsId(List<Dtos.IdNamePair.IdNamePair> pairs, string id)
+    {
+        foreach (var pair in pairs)
+        {
+            if (string.Equals(pair.Id, id, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 }

@@ -5,8 +5,21 @@ namespace Soenneker.Extensions.List.NamedEntity.Tests;
 public class ListNamedEntityExtensionTests : UnitTest
 {
     [Test]
-    public void Default()
+    [Arguments(4)]
+    [Arguments(12)]
+    public async System.Threading.Tasks.Task Unique_pairs_keep_the_first_name_and_compare_ids_ordinally(int count)
     {
+        var items = new System.Collections.Generic.List<Soenneker.Entities.Named.Abstract.INamedEntity>
+        {
+            new Soenneker.Entities.Named.NamedEntity { Id = "a", Name = "First" },
+            new Soenneker.Entities.Named.NamedEntity { Id = "A", Name = "Second" }
+        };
+        while (items.Count < count)
+            items.Add(new Soenneker.Entities.Named.NamedEntity { Id = "a", Name = "Later" });
 
+        var result = items.ToUniqueIdNamePairs();
+        await Assert.That(result.Count).IsEqualTo(2);
+        await Assert.That(result[0].Name).IsEqualTo("First");
+        await Assert.That(result[1].Name).IsEqualTo("Second");
     }
 }
