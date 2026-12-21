@@ -22,4 +22,16 @@ public class ListNamedEntityExtensionTests : UnitTest
         await Assert.That(result[0].Name).IsEqualTo("First");
         await Assert.That(result[1].Name).IsEqualTo("Second");
     }
+
+    [Test]
+    public void Late_distinct_ids_preserve_the_first_occurrence()
+    {
+        var items = new System.Collections.Generic.List<Soenneker.Entities.Named.Abstract.INamedEntity>();
+        for (int i = 0; i < 128; i++)
+            items.Add(new Soenneker.Entities.Named.NamedEntity { Id = (i % (i < 100 ? 4 : 12)).ToString(), Name = i.ToString() });
+
+        var pairs = items.ToUniqueIdNamePairs();
+        if (pairs.Count != 12 || pairs[0].Name != "0" || pairs[4].Name != "100")
+            throw new System.InvalidOperationException("Distinct ID ordering changed.");
+    }
 }

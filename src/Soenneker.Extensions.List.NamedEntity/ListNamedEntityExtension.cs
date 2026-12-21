@@ -65,23 +65,40 @@ public static class ListNamedEntityExtension
         if (count <= 1)
             return values.ToIdNamePairs();
 
-        // For small inputs the output already holds all previously seen IDs.
-        var seenIds = count <= 8 ? null : new HashSet<string>(count, StringComparer.Ordinal);
-        var result = new List<Dtos.IdNamePair.IdNamePair>(count);
+        // Promote to a set only when the output has enough distinct IDs to justify it.
+        const int linearLimit = 4;
+        HashSet<string>? seenIds = null;
+        var result = new List<Dtos.IdNamePair.IdNamePair>(count <= 32 ? count : linearLimit);
 
         for (int i = 0; i < count; i++)
         {
             var e = values[i];
             string id = e.Id;
 
-            if (seenIds?.Add(id) ?? !ContainsId(result, id))
+            if (seenIds is null)
             {
-                result.Add(new Dtos.IdNamePair.IdNamePair
-                {
-                    Id = id,
-                    Name = e.Name
-                });
+                if (ContainsId(result, id))
+                    continue;
             }
+            else if (!seenIds.Add(id))
+                continue;
+
+            if (seenIds is null && result.Count == linearLimit && count > 8)
+            {
+                int capacity = count - i + result.Count;
+                seenIds = new HashSet<string>(capacity, StringComparer.Ordinal);
+                foreach (var pair in result)
+                    seenIds.Add(pair.Id);
+
+                seenIds.Add(id);
+                result.EnsureCapacity(capacity);
+            }
+
+            result.Add(new Dtos.IdNamePair.IdNamePair
+            {
+                Id = id,
+                Name = e.Name
+            });
         }
 
         return result;
@@ -89,9 +106,9 @@ public static class ListNamedEntityExtension
 
     private static bool ContainsId(List<Dtos.IdNamePair.IdNamePair> pairs, string id)
     {
-        foreach (var pair in pairs)
+        for (int i = 0; i < pairs.Count; i++)
         {
-            if (string.Equals(pair.Id, id, StringComparison.Ordinal))
+            if (pairs[i].Id == id)
                 return true;
         }
 
