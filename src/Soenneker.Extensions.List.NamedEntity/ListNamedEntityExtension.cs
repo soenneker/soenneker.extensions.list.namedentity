@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Soenneker.Entities.Named.Abstract;
 
 namespace Soenneker.Extensions.List.NamedEntity;
@@ -67,41 +68,69 @@ public static class ListNamedEntityExtension
 
         // Promote to a set only when the output has enough distinct IDs to justify it.
         const int linearLimit = 4;
-        HashSet<string>? seenIds = null;
         var result = new List<Dtos.IdNamePair.IdNamePair>(count <= 32 ? count : linearLimit);
 
         for (int i = 0; i < count; i++)
         {
-            var e = values[i];
-            string id = e.Id;
-
-            if (seenIds is null)
-            {
-                if (ContainsId(result, id))
-                    continue;
-            }
-            else if (!seenIds.Add(id))
+            INamedEntity entity = values[i];
+            string id = entity.Id;
+            if (ContainsId(result, id))
                 continue;
 
-            if (seenIds is null && result.Count == linearLimit && count > 8)
+            if (result.Count == linearLimit && count > 8)
+                result.EnsureCapacity(count - i + result.Count);
+            result.Add(new Dtos.IdNamePair.IdNamePair { Id = id, Name = entity.Name });
+            if (result.Count > linearLimit && count > 8 && i + 1 < count)
             {
-                int capacity = count - i + result.Count;
-                seenIds = new HashSet<string>(capacity, StringComparer.Ordinal);
-                foreach (var pair in result)
-                    seenIds.Add(pair.Id);
-
-                seenIds.Add(id);
-                result.EnsureCapacity(capacity);
+                AppendRemaining(values, i + 1, count, result);
+                break;
             }
-
-            result.Add(new Dtos.IdNamePair.IdNamePair
-            {
-                Id = id,
-                Name = e.Name
-            });
         }
 
         return result;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void AppendRemaining(List<INamedEntity> values, int start, int count, List<Dtos.IdNamePair.IdNamePair> result)
+    {
+        int capacity = count - start + result.Count;
+        HashSet<string> seen = RentIds(capacity, out int slot);
+        try
+        {
+            foreach (var pair in result)
+                seen.Add(pair.Id);
+            for (int i = start; i < count; i++)
+            {
+                INamedEntity entity = values[i];
+                string id = entity.Id;
+                if (seen.Add(id))
+                    result.Add(new Dtos.IdNamePair.IdNamePair { Id = id, Name = entity.Name });
+            }
+        }
+        finally
+        {
+            ReturnIds(seen, slot);
+        }
+    }
+
+    // Keep at most one cleared set per size range. A nested or concurrent call owns a separate set.
+    private static readonly HashSet<string>?[] _idSets = new HashSet<string>?[5];
+
+    private static HashSet<string> RentIds(int capacity, out int slot)
+    {
+        slot = capacity switch { <= 32 => 0, <= 128 => 1, <= 512 => 2, <= 2048 => 3, <= 8192 => 4, _ => -1 };
+        if (slot < 0 || Interlocked.Exchange(ref _idSets[slot], null) is not { } ids)
+            return new HashSet<string>(capacity, StringComparer.Ordinal);
+
+        ids.EnsureCapacity(capacity);
+        return ids;
+    }
+
+    private static void ReturnIds(HashSet<string> ids, int slot)
+    {
+        if (slot < 0) return;
+        ids.Clear();
+        Interlocked.CompareExchange(ref _idSets[slot], ids, null);
     }
 
     private static bool ContainsId(List<Dtos.IdNamePair.IdNamePair> pairs, string id)
