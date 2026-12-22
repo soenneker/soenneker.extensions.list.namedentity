@@ -47,6 +47,6 @@
 
     <ItemGroup>
         <PackageReference Include="Soenneker.Entities.Named" Version="11.0.1313" />
-        <PackageReference Include="Soenneker.Extensions.List.IdNamePair" Version="11.0.1329" />
+        <PackageReference Include="Soenneker.Extensions.List.IdNamePair" Version="11.0.1330" />
     </ItemGroup>
 </Project>
